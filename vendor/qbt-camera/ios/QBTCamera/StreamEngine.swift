@@ -40,6 +40,21 @@ final class StreamEngine: ObservableObject {
             applyCameraSettings()
         }
     }
+    @Published var cinematicEnabled: Bool {
+        didSet {
+            guard cinematicEnabled != oldValue else { return }
+            defaults.set(cinematicEnabled, forKey: Keys.cinematic)
+            if cinematicEnabled && preset.fps > 30 { preset.fps = 30 }
+            applyCameraSettings()
+        }
+    }
+    @Published var simulatedAperture: Double {
+        didSet {
+            guard simulatedAperture != oldValue else { return }
+            defaults.set(simulatedAperture, forKey: Keys.aperture)
+            if cinematicEnabled { applyCameraSettings() }
+        }
+    }
     @Published var orientation: VideoOrientation {
         didSet {
             defaults.set(orientation.rawValue, forKey: Keys.orientation)
@@ -83,6 +98,8 @@ final class StreamEngine: ObservableObject {
         static let lens = "lens"
         static let resolution = "resolution"
         static let fps = "fps"
+        static let cinematic = "cinematicEnabled"
+        static let aperture = "simulatedAperture"
         static let orientation = "orientation"
         static let effects = "effects"
         static let audio = "audio"
@@ -130,6 +147,9 @@ final class StreamEngine: ObservableObject {
         preset = StreamPreset(
             resolution: defaults.string(forKey: Keys.resolution).flatMap(StreamResolution.init(rawValue:)) ?? .fullHD,
             fps: StreamPreset.frameRates.contains(savedFPS) ? savedFPS : 30)
+        cinematicEnabled = defaults.bool(forKey: Keys.cinematic)
+        let savedAperture = defaults.double(forKey: Keys.aperture)
+        simulatedAperture = savedAperture > 0 ? savedAperture : 4.0
         orientation = defaults.string(forKey: Keys.orientation).flatMap(VideoOrientation.init(rawValue:)) ?? .auto
         audioEnabled = defaults.object(forKey: Keys.audio) as? Bool ?? true
         prompterText = defaults.string(forKey: Keys.prompterText)
@@ -369,7 +389,7 @@ final class StreamEngine: ObservableObject {
         encoder.configure(fps: preset.fps, bitrate: preset.bitrate)
         auxEncoder.configure(fps: preset.fps, bitrate: 3_000_000)
         server.setFrameRate(preset.fps)
-        camera.start(lens: lens, preset: preset, orientation: orientation, depth: effectSettings.wantsDepth)
+        camera.start(lens: lens, preset: preset, orientation: orientation, depth: effectSettings.wantsDepth && !cinematicEnabled, cinematic: cinematicEnabled, aperture: Float(simulatedAperture))
     }
 
     private func applyAudio() {
