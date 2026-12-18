@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   windows:
+    needs: ios
     name: Build Windows app
     runs-on: windows-latest
     steps:
