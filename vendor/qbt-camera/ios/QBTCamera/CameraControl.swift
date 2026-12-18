@@ -69,7 +69,7 @@ enum CameraControl {
 
     static func capabilities(of device: AVCaptureDevice, lens: CameraLens) -> [String: Any] {
         let format = device.activeFormat
-        return [
+        var capabilities: [String: Any] = [
             "evt": "caps",
             "lenses": CameraLens.available.map(\.rawValue).joined(separator: ","),
             "lens": lens.rawValue,
@@ -86,6 +86,18 @@ enum CameraControl {
             "maxZoom": finite(maxZoom(of: device)),
             "torch": device.hasTorch,
         ]
+        if #available(iOS 26.0, *) {
+            let format = device.activeFormat
+            capabilities["cinematicSupported"] = format.isCinematicVideoCaptureSupported
+            capabilities["minAperture"] = finite(format.minSimulatedAperture)
+            capabilities["maxAperture"] = finite(format.maxSimulatedAperture)
+            capabilities["defaultAperture"] = finite(format.defaultSimulatedAperture)
+        } else {
+            capabilities["cinematicSupported"] = false
+            capabilities["minAperture"] = 0.0
+            capabilities["maxAperture"] = 0.0
+        }
+        return capabilities
     }
 
     static func state(of device: AVCaptureDevice, lens: CameraLens) -> [String: Any] {
