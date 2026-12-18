@@ -1,3 +1,4 @@
+# Retry trigger: run source import and Xcode 26 Intel build
 name: Import camera source and build on Xcode 26 Intel
 
 on:
