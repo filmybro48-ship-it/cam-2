@@ -298,7 +298,7 @@ struct StreamPanel: View {
                     }
                 }
                 Spacer(minLength: 0)
-                ForEach(StreamPreset.frameRates, id: \.self) { fps in
+                ForEach(engine.cinematicEnabled ? [30] : StreamPreset.frameRates, id: \.self) { fps in
                     GlassChip(title: "\(fps) fps", active: engine.preset.fps == fps) { engine.preset.fps = fps }
                 }
             }
