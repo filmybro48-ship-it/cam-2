@@ -14,7 +14,7 @@ enum CameraControl {
     static let zoomLimit: CGFloat = 15
 
     /// Called on the capture session queue with the device locked for configuration.
-    static func apply(_ command: [String: Any], to device: AVCaptureDevice) {
+    static func apply(_ command: [String: Any], to device: AVCaptureDevice, cinematic: Bool = false) {
         guard let name = command["cmd"] as? String else { return }
         func number(_ key: String) -> Double? { (command[key] as? NSNumber)?.doubleValue }
 
@@ -54,7 +54,7 @@ enum CameraControl {
             device.setFocusModeLocked(lensPosition: Float(position).clamped(0, 1))
         case "zoom":
             guard let value = number("value") else { return }
-            device.videoZoomFactor = CGFloat(value).clamped(device.minAvailableVideoZoomFactor, maxZoom(of: device))
+            device.videoZoomFactor = CGFloat(value).clamped(minZoom(of: device, cinematic: cinematic), maxZoom(of: device, cinematic: cinematic))
         case "torch":
             guard device.hasTorch, let level = number("value") else { return }
             if level <= 0.01 {
@@ -139,8 +139,21 @@ enum CameraControl {
                              : device.activeFormat.maxExposureDuration
     }
 
-    private static func maxZoom(of device: AVCaptureDevice) -> CGFloat {
-        min(device.maxAvailableVideoZoomFactor, zoomLimit)
+    private static func minZoom(of device: AVCaptureDevice, cinematic: Bool) -> CGFloat {
+        if #available(iOS 26.0, *), cinematic {
+            let value = device.activeFormat.videoMinZoomFactorForCinematicVideo
+            if value > 0 { return value }
+        }
+        return device.minAvailableVideoZoomFactor
+    }
+
+    private static func maxZoom(of device: AVCaptureDevice, cinematic: Bool = false) -> CGFloat {
+        var maximum = min(device.maxAvailableVideoZoomFactor, zoomLimit)
+        if #available(iOS 26.0, *), cinematic {
+            let value = device.activeFormat.videoMaxZoomFactorForCinematicVideo
+            if value > 0 { maximum = min(maximum, value) }
+        }
+        return maximum
     }
 
     private static func micros(_ time: CMTime) -> Double {
