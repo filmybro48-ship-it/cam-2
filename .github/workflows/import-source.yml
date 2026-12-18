@@ -1,0 +1,81 @@
+name: Import camera source and build on Xcode 26 Intel
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    name: Copy camera-os source into cam-2
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out original camera-os with submodules
+        uses: actions/checkout@v4
+        with:
+          repository: filmybro48-ship-it/camera-os
+          ref: main
+          submodules: recursive
+          fetch-depth: 0
+          path: source
+
+      - name: Push source to separate branch (preserve workflow)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd source
+          git rm -r --ignore-unmatch .github
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Import camera-os source without upstream workflows"
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push origin HEAD:refs/heads/imported-source --force
+
+  ios:
+    name: Build unsigned iOS IPA on Xcode 26 Intel
+    needs: import
+    runs-on: macos-26-intel
+    steps:
+      - name: Check out imported source and submodules
+        uses: actions/checkout@v4
+        with:
+          ref: imported-source
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Verify Xcode 26 and SDK
+        run: |
+          xcodebuild -version | tee xcode-version.txt
+          xcodebuild -showsdks
+          grep -q "Xcode 26" xcode-version.txt
+
+      - name: Build iOS app without signing
+        working-directory: vendor/qbt-camera
+        run: |
+          xcodebuild \
+            -project ios/QBTCamera.xcodeproj \
+            -scheme QBTCamera \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned IPA
+        working-directory: vendor/qbt-camera
+        run: |
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/QBTCamera.app"
+          test -d "$APP_PATH"
+          mkdir -p build/ipa/Payload
+          cp -R "$APP_PATH" build/ipa/Payload/
+          (cd build/ipa && /usr/bin/zip -r "$GITHUB_WORKSPACE/QBTCamera-unsigned-Xcode-26.ipa" Payload)
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QBTCamera-iOS-unsigned-Xcode-26
+          path: QBTCamera-unsigned-Xcode-26.ipa
+          if-no-files-found: error
+          retention-days: 14
