@@ -433,6 +433,7 @@ final class StreamEngine: ObservableObject {
         let server = server
         let effects = effects
         let connected = clientName != nil
+        let cinematic = cinematicEnabled
         var extras: [String: Any] = [
             "audioEnabled": audioEnabled && !microphoneDenied,
             "microphoneDenied": microphoneDenied,
@@ -450,7 +451,15 @@ final class StreamEngine: ObservableObject {
         extras.merge(Self.dictionary(of: effects.current)) { _, effect in effect }
         camera.readDevice { [weak self] device, lens in
             var state = CameraControl.state(of: device, lens: lens)
-            let ui = CameraUIState(state: state, caps: CameraControl.capabilities(of: device, lens: lens))
+            var caps = CameraControl.capabilities(of: device, lens: lens)
+            if #available(iOS 26.0, *), cinematic {
+                let format = device.activeFormat
+                let minimum = format.videoMinZoomFactorForCinematicVideo
+                let maximum = format.videoMaxZoomFactorForCinematicVideo
+                if minimum > 0 { caps["minZoom"] = Double(minimum) }
+                if maximum > 0 { caps["maxZoom"] = Double(min(maximum, CameraControl.zoomLimit)) }
+            }
+            let ui = CameraUIState(state: state, caps: caps)
             Task { @MainActor in
                 if self?.cameraState != ui { self?.cameraState = ui }
             }
