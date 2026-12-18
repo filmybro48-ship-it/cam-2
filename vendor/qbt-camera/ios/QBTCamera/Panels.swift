@@ -283,6 +283,44 @@ struct BackgroundPanel: View {
     }
 }
 
+
+private struct CinematicApertureSlider: View {
+    @EnvironmentObject private var engine: StreamEngine
+    let range: ClosedRange<Double>
+    @State private var pendingValue: Double?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label("Simulated aperture", systemImage: "camera.aperture")
+                    .foregroundStyle(.white.opacity(0.8))
+                Spacer()
+                Text(String(format: "f/%.1f", pendingValue ?? engine.simulatedAperture))
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+            }
+            .font(.system(size: 11, weight: .bold))
+            Slider(value: Binding(
+                get: { (pendingValue ?? engine.simulatedAperture).clamped(range.lowerBound, range.upperBound) },
+                set: { pendingValue = $0 }
+            ), in: range, onEditingChanged: { editing in
+                if !editing, let pendingValue {
+                    engine.simulatedAperture = pendingValue
+                    self.pendingValue = nil
+                }
+            })
+            .tint(Palette.accent)
+            Text("Applied by Apple's capture pipeline when you release the slider.")
+                .font(.system(size: 10))
+                .foregroundStyle(Palette.secondaryText)
+        }
+        .padding(10)
+        .background(.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(.white.opacity(0.08)))
+    }
+}
+
 // MARK: - Stream
 
 struct StreamPanel: View {
@@ -311,12 +349,7 @@ struct StreamPanel: View {
                 }
                 .tint(Palette.accent)
                 if engine.cinematicEnabled, engine.cameraState.maxAperture > engine.cameraState.minAperture {
-                    ValueSlider(title: "Simulated aperture", systemImage: "camera.aperture",
-                                value: engine.simulatedAperture,
-                                range: engine.cameraState.minAperture...engine.cameraState.maxAperture,
-                                format: { String(format: "f/%.1f", $0) }) {
-                        engine.simulatedAperture = $0
-                    }
+                    CinematicApertureSlider(range: engine.cameraState.minAperture...engine.cameraState.maxAperture)
                 }
                 if engine.cinematicEnabled {
                     Text("Apple's native Cinematic capture is active. Frame rate is limited to the selected format's Cinematic range.")
