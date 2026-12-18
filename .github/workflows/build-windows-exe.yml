@@ -2,6 +2,10 @@ name: Build QBT Camera Windows EXE
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-windows-exe.yml"
 
 permissions:
   contents: read
@@ -19,11 +23,11 @@ jobs:
           submodules: recursive
 
       - name: Configure and build x64 EXE
+        shell: pwsh
         run: |
           cmake -S source/windows/standalone -B build -A x64
           cmake --build build --config Release
           if (!(Test-Path build/Release/qbt_receiver.exe)) { throw "qbt_receiver.exe was not produced" }
-        shell: pwsh
 
       - name: Bundle FFmpeg playback runtime
         shell: pwsh
