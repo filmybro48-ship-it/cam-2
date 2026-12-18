@@ -99,7 +99,7 @@ jobs:
       - name: Build QBT Camera.exe
         shell: pwsh
         run: |
-          cmake -S windows/standalone -B build -A x64
+          cmake -S windows/standalone -B build -A x64 -D CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
           cmake --build build --config Release
           $exe = "build/Release/QBT Camera.exe"
           if (!(Test-Path $exe)) { throw "QBT Camera.exe was not produced" }
