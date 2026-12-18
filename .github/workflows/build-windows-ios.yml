@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   windows:
+    if: false # Re-enable only after the IPA is validated and Windows sources are vendored.
     needs: ios
     name: Build Windows app
     runs-on: windows-latest
