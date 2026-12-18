@@ -352,6 +352,7 @@ final class StreamEngine: ObservableObject {
                 updated.resolution = resolution
             }
             if let fps = (command["fps"] as? NSNumber)?.intValue, StreamPreset.frameRates.contains(fps) { updated.fps = fps }
+            if cinematicEnabled && updated.fps > 30 { updated.fps = 30 }
             preset = updated
         case "effects":
             updateEffects(Self.effectSettings(from: command, base: effectSettings))
