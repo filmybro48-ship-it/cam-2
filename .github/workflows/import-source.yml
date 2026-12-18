@@ -1,5 +1,4 @@
-# Retry trigger: run source import and Xcode 26 Intel build
-name: Import camera source and build on Xcode 26 Intel
+name: Import camera source and build QBT Camera for iPhone and Windows
 
 on:
   push:
@@ -23,7 +22,7 @@ jobs:
           fetch-depth: 0
           path: source
 
-      - name: Push source to separate branch (preserve workflow)
+      - name: Push source to separate branch
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -34,24 +33,24 @@ jobs:
           git push origin HEAD:refs/heads/imported-source --force
 
   ios:
-    name: Build unsigned iOS IPA on Xcode 26 Intel
+    name: Build iPhone IPA with Xcode 26
     needs: import
     runs-on: macos-26-intel
     steps:
-      - name: Check out imported source and submodules
+      - name: Check out imported source
         uses: actions/checkout@v4
         with:
           ref: imported-source
           submodules: recursive
           fetch-depth: 0
 
-      - name: Verify Xcode 26 and SDK
+      - name: Verify Xcode 26
         run: |
           xcodebuild -version | tee xcode-version.txt
           xcodebuild -showsdks
           grep -q "Xcode 26" xcode-version.txt
 
-      - name: Build iOS app without signing
+      - name: Build unsigned iPhone app
         working-directory: vendor/qbt-camera
         run: |
           xcodebuild \
@@ -64,19 +63,82 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
-      - name: Package unsigned IPA
+      - name: Verify iPhone compatibility and package IPA
         working-directory: vendor/qbt-camera
         run: |
           APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/QBTCamera.app"
           test -d "$APP_PATH"
+          MIN_IOS=$(/usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP_PATH/Info.plist")
+          echo "Minimum iOS version: $MIN_IOS"
+          test "$MIN_IOS" = "18.0"
+          lipo -archs "$APP_PATH/QBTCamera" | grep -q "arm64"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_PATH/Info.plist"
           mkdir -p build/ipa/Payload
           cp -R "$APP_PATH" build/ipa/Payload/
-          (cd build/ipa && /usr/bin/zip -r "$GITHUB_WORKSPACE/QBTCamera-unsigned-Xcode-26.ipa" Payload)
+          (cd build/ipa && /usr/bin/zip -r "$GITHUB_WORKSPACE/QBTCamera-iOS-unsigned-Xcode-26.ipa" Payload)
 
-      - name: Upload IPA artifact
+      - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
           name: QBTCamera-iOS-unsigned-Xcode-26
-          path: QBTCamera-unsigned-Xcode-26.ipa
+          path: QBTCamera-iOS-unsigned-Xcode-26.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    name: Build QBT Camera Windows application
+    needs: import
+    runs-on: windows-2022
+    steps:
+      - name: Check out imported source
+        uses: actions/checkout@v4
+        with:
+          ref: imported-source
+          fetch-depth: 0
+
+      - name: Build QBT Camera.exe
+        shell: pwsh
+        run: |
+          cmake -S windows/standalone -B build -A x64
+          cmake --build build --config Release
+          $exe = "build/Release/QBT Camera.exe"
+          if (!(Test-Path $exe)) { throw "QBT Camera.exe was not produced" }
+          Get-Item $exe | Format-Table FullName, Length
+
+      - name: Bundle FFmpeg video and audio runtime
+        shell: pwsh
+        run: |
+          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest"
+          $asset = $release.assets | Where-Object { $_.name -match "win64-gpl-shared.*\.zip$" } | Select-Object -First 1
+          if (-not $asset) { throw "No Windows FFmpeg shared release asset found" }
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip ffmpeg-unpack
+          $ff = Get-ChildItem ffmpeg-unpack -Recurse -Filter ffplay.exe | Select-Object -First 1
+          if (-not $ff) { throw "ffplay.exe not found in FFmpeg package" }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item "build/Release/QBT Camera.exe" dist/
+          Copy-Item $ff.FullName dist/
+          Get-ChildItem $ff.DirectoryName -Filter "*.dll" | Copy-Item -Destination dist/
+          @"
+          QBT Camera for Windows
+          
+          1. Open QBT Camera on your iPhone 17 Pro Max and start the camera.
+          2. Keep the iPhone and this PC connected to the same Wi-Fi network.
+          3. Enter the iPhone Wi-Fi IP address shown in the iPhone app.
+          4. Press Connect. The live video preview and microphone audio will open.
+          5. If Windows Firewall asks, allow QBT Camera on Private networks.
+          
+          This Windows app matches the iPhone QBTV protocol on TCP port 50500.
+          Keep QBT Camera.exe, ffplay.exe, and the included DLL files together.
+          "@ | Set-Content dist/README.txt
+          Compress-Archive -Path dist/* -DestinationPath "$env:GITHUB_WORKSPACE/QBT-Camera-Windows.zip" -Force
+
+      - name: Upload QBT Camera Windows app
+        uses: actions/upload-artifact@v4
+        with:
+          name: QBT-Camera-Windows-App
+          path: |
+            dist/*
+            QBT-Camera-Windows.zip
           if-no-files-found: error
           retention-days: 14
