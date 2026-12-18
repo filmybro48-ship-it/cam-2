@@ -1,25 +1,23 @@
-# QBT Camera Next
+# QBT Camera
 
-A clean-room iPhone-to-Windows camera system. This repository is a new implementation; it does not copy source files from `qbt-studio/qbt-camera` or third-party projects.
+QBT Camera is being rebuilt on the open-source LensLink camera transport and OBS receiver.
 
-## Components
+- iOS app: AVFoundation capture, VideoToolbox H.264/HEVC encoding, TCP listener.
+- Windows: OBS Studio plugin receiver with FFmpeg decode, Wi-Fi and USB transport.
+- Wire protocol: LensLink OBSC protocol (TCP port 9979).
+- Existing QBT app bundle identifier is preserved: `com.qbt.camerastudio.P9Z5K52DB3`.
 
-- `ios/QBTCameraNext/`: Swift capture/transport application core (iOS 18+ baseline).
-- `windows/core/`: portable C++20 protocol and stream core.
-- `windows/app/`: Windows host application integration point.
-- `protocol/`: canonical wire contract and capability schema.
-- `docs/`: architecture, feature provenance, and build/test notes.
+## Build outputs
 
-## Design rules
+Run **Actions → QBT Camera builds → Run workflow**.
 
-1. The protocol is authoritative. Neither endpoint invents private message fields.
-2. A capability is enabled only after both endpoints advertise support.
-3. The phone reports the actual active capture format; the PC never labels an interpolated stream as native 60 fps.
-4. Codec negotiation is explicit. HEVC is never silently relabeled as H.264 or vice versa.
-5. Capture, encode, transport, decode, effects, and virtual-camera output are separate stages with bounded queues.
-6. USB and Wi-Fi carry the same framed payloads and control messages.
-7. No cloud relay, analytics, or recording by default.
+- `QBT-Camera-unsigned-IPA`: unsigned device IPA; sideload and re-sign with Sideloadly/AltStore and your Apple ID.
+- `QBT-Camera-Windows-OBS-Plugin`: Windows OBS plugin installer and ZIP. This is an OBS plugin, not a standalone virtual-camera EXE. Use OBS Virtual Camera to expose the source to other desktop apps.
 
-## Current status
+The actual upstream source is pinned as a Git submodule at `vendor/LensLink`. Initialize it with `git clone --recurse-submodules`.
 
-This is the first implementation increment: shared protocol contract, Swift packet codec, C++ packet codec, and protocol tests. It is not yet a complete iOS application or Windows virtual-camera driver. IPA requires macOS/Xcode and signing; the Windows release requires a Windows build environment and Media Foundation virtual-camera registration/testing.
+## Third-party source and license
+
+LensLink by MyNamesEMurray is GPL-2.0-or-later. Its license and attribution are included in the submodule. Modifications and redistribution must comply with GPL-2.0-or-later, including providing corresponding source and preserving notices.
+
+Upstream: https://github.com/MyNamesEMurray/LensLink
