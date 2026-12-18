@@ -6,6 +6,8 @@ import VideoToolbox
 import Network
 import UIKit
 import CoreMedia
+import CoreImage
+import Darwin
 
 final class CameraCaptureEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     enum Resolution: String, CaseIterable { case uhd4k = "4K", qhd = "2K", fullHD = "1080p" }
@@ -25,6 +27,7 @@ final class CameraCaptureEngine: NSObject, ObservableObject, AVCaptureVideoDataO
 
     private let captureQueue = DispatchQueue(label: "qbt.capture.queue")
     private let encoderQueue = DispatchQueue(label: "qbt.encoder.queue")
+    private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
     private var output: AVCaptureVideoDataOutput?
     private var input: AVCaptureDeviceInput?
     private var device: AVCaptureDevice?
@@ -37,6 +40,8 @@ final class CameraCaptureEngine: NSObject, ObservableObject, AVCaptureVideoDataO
     private var lastFPS = CACurrentMediaTime()
     private var configuredWidth = 0
     private var configuredHeight = 0
+    private var outputWidth = 3840
+    private var outputHeight = 2160
 
     func requestPermissionAndStart() {
         AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
@@ -139,10 +144,7 @@ final class CameraCaptureEngine: NSObject, ObservableObject, AVCaptureVideoDataO
             let areaA = Int(da.width) * Int(da.height)
             let areaB = Int(db.width) * Int(db.height)
             return areaA < areaB
-        } ?? camera.formats.first(where: { format in
-            let d = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
-            return Int(d.width) >= 1920 && format.videoSupportedFrameRateRanges.contains { $0.maxFrameRate >= 30 }
-        })
+        }
 
         guard let format = selected else {
             camera.unlockForConfiguration()
@@ -180,9 +182,10 @@ final class CameraCaptureEngine: NSObject, ObservableObject, AVCaptureVideoDataO
             }
             output = videoOutput
         }
-        let dims = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
-        configuredWidth = Int(dims.width)
-        configuredHeight = Int(dims.height)
+        outputWidth = target.width
+        outputHeight = target.height
+        configuredWidth = target.width
+        configuredHeight = target.height
         session.commitConfiguration()
 
         let actualMode = blur == .cinematic ? "Apple Cinematic • 30 FPS maximum" : "\(resolution.rawValue) • target \(Int(rate)) FPS"
@@ -238,7 +241,8 @@ final class CameraCaptureEngine: NSObject, ObservableObject, AVCaptureVideoDataO
             }
             nwListener.start(queue: captureQueue)
             listener = nwListener
-            DispatchQueue.main.async { self.streamAddress = "iPhone listening on port 9979"; self.status = "Camera ready • connect PC to this iPhone IP" }
+            let ip = self.localWiFiAddress() ?? "Check iPhone Wi-Fi settings"
+            DispatchQueue.main.async { self.streamAddress = "\(ip):9979"; self.status = "Camera ready • run qbt_receiver.exe \(ip)" }
         } catch {
             DispatchQueue.main.async { self.status = "Could not start PC listener: \(error.localizedDescription)" }
         }
@@ -246,12 +250,21 @@ final class CameraCaptureEngine: NSObject, ObservableObject, AVCaptureVideoDataO
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard peer != nil, let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        if compression == nil {
-            createEncoder(width: CVPixelBufferGetWidth(pixelBuffer), height: CVPixelBufferGetHeight(pixelBuffer))
-        }
+        if compression == nil { createEncoder(width: outputWidth, height: outputHeight) }
         guard let compression else { return }
+        var encodedBuffer = pixelBuffer
+        if CVPixelBufferGetWidth(pixelBuffer) != outputWidth || CVPixelBufferGetHeight(pixelBuffer) != outputHeight {
+            guard let pool = VTCompressionSessionGetPixelBufferPool(compression) else { return }
+            var scaledBuffer: CVPixelBuffer?
+            guard CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &scaledBuffer) == kCVReturnSuccess,
+                  let scaledBuffer else { return }
+            ciContext.render(CIImage(cvPixelBuffer: pixelBuffer), to: scaledBuffer,
+                             bounds: CGRect(x: 0, y: 0, width: outputWidth, height: outputHeight),
+                             colorSpace: CGColorSpaceCreateDeviceRGB())
+            encodedBuffer = scaledBuffer
+        }
         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
-        VTCompressionSessionEncodeFrame(compression, imageBuffer: pixelBuffer, presentationTimeStamp: pts, duration: .invalid, frameProperties: nil, sourceFrameRefcon: nil, infoFlagsOut: nil)
+        VTCompressionSessionEncodeFrame(compression, imageBuffer: encodedBuffer, presentationTimeStamp: pts, duration: .invalid, frameProperties: nil, sourceFrameRefcon: nil, infoFlagsOut: nil)
         frameCount += 1
         let now = CACurrentMediaTime()
         if now - lastFPS >= 1 {
@@ -376,6 +389,26 @@ final class CameraCaptureEngine: NSObject, ObservableObject, AVCaptureVideoDataO
         peer.send(content: packet, completion: .contentProcessed { [weak self] error in
             if let error { DispatchQueue.main.async { self?.status = "Stream send error: \(error.localizedDescription)" } }
         })
+    }
+
+    private func localWiFiAddress() -> String? {
+        var first: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&first) == 0, let head = first else { return nil }
+        defer { freeifaddrs(head) }
+        var current: UnsafeMutablePointer<ifaddrs>? = head
+        while let item = current?.pointee {
+            if String(cString: item.ifa_name) == "en0",
+               let address = item.ifa_addr,
+               address.pointee.sa_family == sa_family_t(AF_INET) {
+                var ipv4 = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }
+                var buffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+                if inet_ntop(AF_INET, &ipv4, &buffer, socklen_t(INET_ADDRSTRLEN)) != nil {
+                    return String(cString: buffer)
+                }
+            }
+            current = item.ifa_next
+        }
+        return nil
     }
 }
 
