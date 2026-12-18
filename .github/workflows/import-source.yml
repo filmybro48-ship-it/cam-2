@@ -50,6 +50,10 @@ jobs:
           xcodebuild -showsdks
           grep -q "Xcode 26" xcode-version.txt
 
+      - name: Verify Swift face timestamp fix is imported
+        working-directory: vendor/qbt-camera
+        run: grep -q "self.lastFaceTime = now" ios/QBTCamera/VideoEffects.swift
+
       - name: Build unsigned iPhone app
         working-directory: vendor/qbt-camera
         run: |
