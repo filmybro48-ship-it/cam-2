@@ -4,11 +4,15 @@ enum CaptureError: LocalizedError {
     case cameraUnavailable
     case cannotAddInput
     case cannotAddOutput
+    case unsupportedFormat
+    case cinematicUnavailable
 
     var errorDescription: String? {
         switch self {
         case .cameraUnavailable: "Camera unavailable."
         case .cannotAddInput, .cannotAddOutput: "Couldn't set up the camera."
+        case .unsupportedFormat: "The selected resolution and frame rate aren't supported by this camera lens."
+        case .cinematicUnavailable: "Apple Cinematic capture isn't supported by this camera format."
         }
     }
 }
@@ -74,11 +78,11 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     /// Applies camera/quality/orientation and starts the session; safe to call again to reconfigure.
     /// `depth`: use the LiDAR / TrueDepth version of the lens when the format allows it.
-    func start(lens: CameraLens, preset: StreamPreset, orientation: VideoOrientation, depth: Bool = false) {
+    func start(lens: CameraLens, preset: StreamPreset, orientation: VideoOrientation, depth: Bool = false, cinematic: Bool = false, aperture: Float = 4.0) {
         sessionQueue.async { [self] in
             self.orientation = orientation
             do {
-                try configure(lens: lens, preset: preset, depth: depth)
+                try configure(lens: lens, preset: preset, depth: depth, cinematic: cinematic, aperture: aperture)
             } catch {
                 onError?(error)
                 return
@@ -211,17 +215,17 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         }
     }
 
-    private func configure(lens: CameraLens, preset: StreamPreset, depth: Bool) throws {
+    private func configure(lens: CameraLens, preset: StreamPreset, depth: Bool, cinematic: Bool, aperture: Float) throws {
         // Depth devices only have depth in some formats (often not 4K): fall back to the plain lens.
-        if depth, let depthDevice = lens.depthDevice, depthDevice.formats.contains(where: { Self.matches($0, preset, depth: true) }) {
-            try configure(lens: lens, device: depthDevice, preset: preset, depth: true)
+        if depth, !cinematic, let depthDevice = lens.depthDevice, depthDevice.formats.contains(where: { Self.matches($0, preset, depth: true) }) {
+            try configure(lens: lens, device: depthDevice, preset: preset, depth: true, cinematic: false, aperture: aperture)
         } else {
             guard let device = lens.device else { throw CaptureError.cameraUnavailable }
-            try configure(lens: lens, device: device, preset: preset, depth: false)
+            try configure(lens: lens, device: device, preset: preset, depth: false, cinematic: cinematic, aperture: aperture)
         }
     }
 
-    private func configure(lens: CameraLens, device: AVCaptureDevice, preset: StreamPreset, depth: Bool) throws {
+    private func configure(lens: CameraLens, device: AVCaptureDevice, preset: StreamPreset, depth: Bool, cinematic: Bool, aperture: Float) throws {
         self.lens = lens
         session.beginConfiguration()
         defer { session.commitConfiguration() }
@@ -255,7 +259,19 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             session.removeOutput(depthOutput)
             depthQueue.async { [weak self] in self?.onDepth?(nil) }
         }
-        try applyFormat(preset, to: device, depth: depth)
+        try applyFormat(preset, to: device, depth: depth, cinematic: cinematic)
+        if #available(iOS 26.0, *) {
+            guard !cinematic || newInput.isCinematicVideoCaptureSupported else { throw CaptureError.cinematicUnavailable }
+            if cinematic {
+                let minimum = device.activeFormat.minSimulatedAperture
+                let maximum = device.activeFormat.maxSimulatedAperture
+                guard minimum > 0, maximum >= minimum else { throw CaptureError.cinematicUnavailable }
+                newInput.isCinematicVideoCaptureEnabled = true
+                newInput.simulatedAperture = aperture.clamped(minimum, maximum)
+            }
+        } else if cinematic {
+            throw CaptureError.cinematicUnavailable
+        }
         presetFPS = preset.fps
         pressureObservation = device.observe(\.systemPressureState, options: [.new]) { [weak self] device, _ in
             self?.sessionQueue.async { self?.applyPressure(device) }
@@ -296,16 +312,27 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         return sizeOK && pixelFormatOK && (!depth || !format.supportedDepthDataFormats.isEmpty)
     }
 
-    private func applyFormat(_ preset: StreamPreset, to device: AVCaptureDevice, depth: Bool) throws {
-        let candidates = device.formats.filter { Self.matches($0, preset, depth: depth) }
+    private func applyFormat(_ preset: StreamPreset, to device: AVCaptureDevice, depth: Bool, cinematic: Bool) throws {
+        let candidates = device.formats.filter { format in
+            guard Self.matches(format, preset, depth: depth) else { return false }
+            if cinematic {
+                if #available(iOS 26.0, *) {
+                    guard format.isCinematicVideoCaptureSupported,
+                          let range = format.videoFrameRateRangeForCinematicVideo else { return false }
+                    return range.minFrameRate <= Double(preset.fps) && Double(preset.fps) <= range.maxFrameRate
+                }
+                return false
+            }
+            return format.supports(fps: preset.fps)
+        }
         // Prefer the exact 16:9 size; a 4:3 depth format only when that's all there is.
         let (_, height) = preset.dimensions
         let ordered = candidates.sorted {
             (CMVideoFormatDescriptionGetDimensions($0.formatDescription).height == height ? 0 : 1)
                 < (CMVideoFormatDescriptionGetDimensions($1.formatDescription).height == height ? 0 : 1)
         }
-        guard let format = ordered.first(where: { $0.supports(fps: preset.fps) }) ?? ordered.first else { return }
-        let fps = format.supports(fps: preset.fps) ? preset.fps : 30
+        guard let format = ordered.first(where: { candidates.contains($0) && $0.supports(fps: preset.fps) }) else { throw CaptureError.unsupportedFormat }
+        let fps = preset.fps
 
         try device.lockForConfiguration()
         defer { device.unlockForConfiguration() }
