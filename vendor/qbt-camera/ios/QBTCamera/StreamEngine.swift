@@ -390,6 +390,9 @@ final class StreamEngine: ObservableObject {
         encoder.configure(fps: preset.fps, bitrate: preset.bitrate)
         auxEncoder.configure(fps: preset.fps, bitrate: 3_000_000)
         server.setFrameRate(preset.fps)
+        // Cinematic frames already carry Apple's ISP/Neural Engine depth-of-field treatment.
+        // Bypass the app's Vision/Core Image blur and crop pipeline while this mode is active.
+        effects.update(cinematicEnabled ? EffectSettings() : effectSettings)
         camera.start(lens: lens, preset: preset, orientation: orientation, depth: effectSettings.wantsDepth && !cinematicEnabled, cinematic: cinematicEnabled, aperture: Float(simulatedAperture))
     }
 
