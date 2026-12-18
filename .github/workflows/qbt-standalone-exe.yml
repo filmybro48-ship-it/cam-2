@@ -1,0 +1,42 @@
+name: QBT Camera standalone Windows EXE
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "windows/standalone/**"
+      - ".github/workflows/qbt-standalone-exe.yml"
+permissions:
+  contents: read
+jobs:
+  windows-exe:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build QBT receiver
+        run: |
+          cmake -S windows/standalone -B build -A x64
+          cmake --build build --config Release
+      - name: Download FFmpeg player runtime
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip ffmpeg-unpack
+          $ff = Get-ChildItem ffmpeg-unpack -Recurse -Filter ffplay.exe | Select-Object -First 1
+          if (-not $ff) { throw "ffplay.exe not found in FFmpeg package" }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item build/Release/qbt_receiver.exe dist/
+          Copy-Item $ff.FullName dist/
+          Get-ChildItem $ff.DirectoryName -Filter "*.dll" | Copy-Item -Destination dist/
+          @"
+          QBT Camera Windows Receiver
+          Run qbt_receiver.exe <iPhone-IP>
+          The phone IP is displayed in QBT Camera. Phone and PC must be on the same network.
+          This receiver speaks LensLink OBSC v1 over TCP port 9979.
+          "@ | Set-Content dist/README.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QBT-Camera-Windows-EXE
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
