@@ -187,8 +187,9 @@ final class VideoEffects {
                 if !detected.isEmpty { lastFaceTime = now }
             }
         }
-        let lastFaceTime: Double
-        (faces, lastFaceTime) = lock.withLock { (wantsFaces ? latestFaces : [], self.lastFaceTime) }
+        let faceSnapshot = lock.withLock { (wantsFaces ? latestFaces : [], self.lastFaceTime) }
+        faces = faceSnapshot.0
+        let lastFaceTime = faceSnapshot.1
         var mask: CVPixelBuffer?
         if wantsMask {
             let visionStarted = CACurrentMediaTime()
