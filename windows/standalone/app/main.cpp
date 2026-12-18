@@ -62,7 +62,7 @@ uint32_t ReadLE32(const uint8_t* p) {
 
 class FfplayPipe {
 public:
-    bool Start() {
+    bool Start(bool audio = false) {
         SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
         HANDLE readPipe = nullptr;
         HANDLE writePipe = nullptr;
@@ -86,9 +86,13 @@ public:
             return false;
         }
 
-        std::wstring command = L"\"" + exePath.wstring() +
-            L"\" -hide_banner -loglevel warning -fflags nobuffer -flags low_delay "
-            L"-framedrop -sync video -an -f h264 -i pipe:0 -window_title \"QBT Camera Preview\"";
+        std::wstring command = L"\"" + exePath.wstring() + L"\" -hide_banner -loglevel warning ";
+        if (audio) {
+            command += L"-nodisp -f s16le -ar 48000 -ac 1 -i pipe:0";
+        } else {
+            command += L"-fflags nobuffer -flags low_delay -framedrop -sync video -an "
+                       L"-f h264 -i pipe:0 -window_title \"QBT Camera Preview\"";
+        }
         STARTUPINFOW startup{};
         startup.cb = sizeof(startup);
         startup.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
@@ -185,7 +189,9 @@ void ReceiverThread(std::wstring address) {
 
     SetStatus(L"Connected. Waiting for the iPhone video stream...");
     FfplayPipe player;
+    FfplayPipe audioPlayer;
     bool playerStarted = false;
+    bool audioStarted = false;
     uint32_t frameCount = 0;
 
     while (!gStop.load()) {
@@ -232,8 +238,19 @@ void ReceiverThread(std::wstring address) {
         } else if (packetType == 2) {
             // JSON capabilities/state message. Its payload is intentionally not interpreted here.
             if (!playerStarted) SetStatus(L"Phone connected. Camera is ready; waiting for video...");
-        } else if (packetType == 3 || packetType == 4) {
-            // Audio and auxiliary matte packets are safely consumed. Video preview uses type 1.
+        } else if (packetType == 3) {
+            if (!audioStarted) {
+                if (!audioPlayer.Start(true)) {
+                    SetStatus(L"Video is connected; audio playback could not be started.");
+                } else {
+                    audioStarted = true;
+                }
+            }
+            if (audioStarted && !audioPlayer.Write(payload.data(), payload.size())) {
+                audioStarted = false;
+            }
+        } else if (packetType == 4) {
+            // Auxiliary depth/matte stream is reserved for future PC-side background processing.
         }
     }
 
