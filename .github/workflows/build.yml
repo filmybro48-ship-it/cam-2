@@ -21,7 +21,7 @@ jobs:
           name: qbt-windows-receiver
           path: build/Release/qbt_receiver.exe
   ios-simulator:
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: maxim-lobanov/setup-xcode@v1

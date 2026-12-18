@@ -46,7 +46,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
   ios-ipa:
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: maxim-lobanov/setup-xcode@v1
