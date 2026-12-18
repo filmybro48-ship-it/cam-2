@@ -1,0 +1,20 @@
+name: QBTCameraNext
+options:
+  bundleIdPrefix: com.qbt.camerastudio
+  deploymentTarget:
+    iOS: "18.0"
+targets:
+  QBTCameraNext:
+    type: application
+    platform: iOS
+    sources:
+      - QBTCameraNext
+    info:
+      path: QBTCameraNext/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.qbt.camerastudio.P9Z5K52DB3
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+        CODE_SIGN_STYLE: Automatic
