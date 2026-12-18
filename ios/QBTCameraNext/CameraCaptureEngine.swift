@@ -275,9 +275,9 @@ final class CameraCaptureEngine: NSObject, ObservableObject, AVCaptureVideoDataO
         }
         VTSessionSetProperty(compression, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanTrue)
         VTSessionSetProperty(compression, key: kVTCompressionPropertyKey_AllowFrameReordering, value: kCFBooleanFalse)
-        VTSessionSetProperty(compression, key: kVTCompressionPropertyKey_ExpectedFrameRate, value: (blur == .cinematic ? 30 : (fps60 ? 60 : 30)) as CFNumber)
-        VTSessionSetProperty(compression, key: kVTCompressionPropertyKey_AverageBitRate, value: (width >= 3840 ? 45_000_000 : 22_000_000) as CFNumber)
-        VTSessionSetProperty(compression, key: kVTCompressionPropertyKey_MaxKeyFrameInterval, value: (fps60 ? 60 : 30) as CFNumber)
+        VTSessionSetProperty(compression, key: kVTCompressionPropertyKey_ExpectedFrameRate, value: NSNumber(value: blur == .cinematic ? 30 : (fps60 ? 60 : 30)))
+        VTSessionSetProperty(compression, key: kVTCompressionPropertyKey_AverageBitRate, value: NSNumber(value: width >= 3840 ? 45_000_000 : 22_000_000))
+        VTSessionSetProperty(compression, key: kVTCompressionPropertyKey_MaxKeyFrameInterval, value: NSNumber(value: fps60 ? 60 : 30))
         if codec == .hevc {
             VTSessionSetProperty(compression, key: kVTCompressionPropertyKey_ProfileLevel, value: kVTProfileLevel_HEVC_Main_AutoLevel)
         } else {
@@ -408,9 +408,11 @@ struct CameraView: View {
                         Button("Apple Cinematic") { camera.setBlur(.cinematic) }.buttonStyle(.bordered).tint(camera.blur == .cinematic ? .blue : .gray)
                     }
                     HStack {
-                        ForEach([(CGFloat(0.5), "0.5×"), (1, "1×"), (2, "2×"), (3, "3×"), (4, "4×")], id: \.1) { item in
-                            Button(item.1) { camera.setZoom(item.0, label: item.1) }.buttonStyle(.bordered)
-                        }
+                        Button("0.5×") { camera.setZoom(0.5, label: "0.5×") }.buttonStyle(.bordered)
+                        Button("1×") { camera.setZoom(1, label: "1×") }.buttonStyle(.bordered)
+                        Button("2×") { camera.setZoom(2, label: "2×") }.buttonStyle(.bordered)
+                        Button("3×") { camera.setZoom(3, label: "3×") }.buttonStyle(.bordered)
+                        Button("4×") { camera.setZoom(4, label: "4×") }.buttonStyle(.bordered)
                     }
                     Text("Zoom: \(camera.zoomLabel) • Zoom remains available in blur mode").font(.caption)
                     Button(camera.isRunning ? "Stop Camera" : "Start Camera") {
