@@ -303,6 +303,28 @@ struct StreamPanel: View {
                 }
             }
 
+            if engine.cameraState.cinematicSupported {
+                Toggle(isOn: $engine.cinematicEnabled) {
+                    Label("Apple Cinematic", systemImage: "camera.aperture")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                .tint(Palette.accent)
+                if engine.cinematicEnabled, engine.cameraState.maxAperture > engine.cameraState.minAperture {
+                    ValueSlider(title: "Simulated aperture", systemImage: "camera.aperture",
+                                value: engine.simulatedAperture,
+                                range: engine.cameraState.minAperture...engine.cameraState.maxAperture,
+                                format: { String(format: "f/%.1f", $0) }) {
+                        engine.simulatedAperture = $0
+                    }
+                }
+                if engine.cinematicEnabled {
+                    Text("Apple's native Cinematic capture is active. Frame rate is limited to the selected format's Cinematic range.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(Palette.secondaryText)
+                }
+            }
+
             HStack(spacing: 10) {
                 GlassChip(title: "Microphone", systemImage: engine.audioEnabled ? "mic.fill" : "mic.slash.fill",
                           active: engine.audioEnabled) { engine.audioEnabled.toggle() }
