@@ -192,6 +192,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     /// Hot iPhone: drop the frame rate before iOS has to stop the camera ("system pressure").
     private func applyPressure(_ device: AVCaptureDevice) {
+        if #available(iOS 26.0, *), input?.isCinematicVideoCaptureEnabled == true { return }
         let level = device.systemPressureState.level
         let fps: Int
         switch level {
@@ -227,6 +228,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     private func configure(lens: CameraLens, device: AVCaptureDevice, preset: StreamPreset, depth: Bool, cinematic: Bool, aperture: Float) throws {
         self.lens = lens
+        if session.isRunning { session.stopRunning() }
         session.beginConfiguration()
         defer { session.commitConfiguration() }
 
