@@ -2,12 +2,6 @@ name: QBT Camera builds
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - ".gitmodules"
-      - "vendor/LensLink"
-      - ".github/workflows/qbt-build.yml"
 
 permissions:
   contents: read
