@@ -1,0 +1,78 @@
+name: Build Windows EXE and iOS IPA
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Build Windows app
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository and QBT Camera submodule
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Build Windows release
+        shell: pwsh
+        working-directory: vendor/qbt-camera
+        run: powershell -ExecutionPolicy Bypass -File scripts/make_release.ps1 -Version 1.0
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: QBTCamera-Windows
+          path: |
+            vendor/qbt-camera/release/QBTCamera-Windows-1.0.zip
+            vendor/qbt-camera/windows/build/Release/QBTCamera.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  ios:
+    name: Build iOS app (unsigned IPA)
+    runs-on: macos-latest
+    steps:
+      - name: Check out repository and QBT Camera submodule
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build iOS app without signing
+        working-directory: vendor/qbt-camera
+        run: |
+          xcodebuild \
+            -project ios/QBTCamera.xcodeproj \
+            -scheme QBTCamera \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned IPA
+        working-directory: vendor/qbt-camera
+        run: |
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/QBTCamera.app"
+          test -d "$APP_PATH"
+          mkdir -p build/ipa/Payload
+          cp -R "$APP_PATH" build/ipa/Payload/
+          (cd build/ipa && /usr/bin/zip -r "$GITHUB_WORKSPACE/QBTCamera-unsigned.ipa" Payload)
+
+      - name: Upload iOS build
+        uses: actions/upload-artifact@v4
+        with:
+          name: QBTCamera-iOS-unsigned
+          path: QBTCamera-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
