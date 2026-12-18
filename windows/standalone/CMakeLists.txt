@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 project(QBTStandaloneReceiver LANGUAGES CXX)
-add_executable(qbt_receiver WIN32 app/main.cpp)
+add_executable(qbt_receiver app/main.cpp)
 target_compile_features(qbt_receiver PRIVATE cxx_std_17)
 target_compile_definitions(qbt_receiver PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN)
 target_link_libraries(qbt_receiver PRIVATE ws2_32)

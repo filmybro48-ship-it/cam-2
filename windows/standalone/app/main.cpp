@@ -7,6 +7,8 @@
 #include <vector>
 #include <cstdint>
 #include <algorithm>
+#include <cstring>
+#include <chrono>
 #include <filesystem>
 #pragma comment(lib, "Ws2_32.lib")
 
@@ -58,7 +60,7 @@ int main(int argc,char**argv){
     if(type==1){std::string hello(p.begin(),p.end());std::cout<<"Phone: "<<hello<<"\n";}
     else if(type==2){std::string cfg(p.begin(),p.end());codec=(cfg.find("\"codec\"")!=std::string::npos&&cfg.find("hevc")!=std::string::npos)?"hevc":"h264";std::cout<<"Stream format: "<<cfg<<"\n";if(!started){auto ff=exePath(L"ffplay.exe");if(!std::filesystem::exists(ff)){std::cerr<<"ffplay.exe missing. Extract the complete QBT Camera Windows package.\n";break;}if(!player.start(ff,codec)){std::cerr<<"Could not start ffplay decoder.\n";break;}started=true;std::cout<<"Decoder launched ("<<codec<<").\n";}}
     else if(type==3){if(!started){std::cerr<<"Video arrived before VIDEO_CONFIG; waiting for config.\n";continue;}if(!player.write(p.data(),p.size())){std::cerr<<"Video decoder closed its input.\n";break;}if((++packets%300)==0)std::cout<<"Decoded input access units received: "<<packets<<"\r"<<std::flush;}
-    else if(type==5){std::vector<uint8_t> echo(8);putBE64(echo.data(),0);sendPacket(s,6,pts,echo);}
+    else if(type==5){std::vector<uint8_t> echo(8);putBE64(echo.data(),pts);sendPacket(s,6,uint64_t(std::chrono::steady_clock::now().time_since_epoch().count()),echo);}
     else if(type==8){std::string state(p.begin(),p.end());std::cout<<"Camera state: "<<state<<"\n";}
   }
   closesocket(s);WSACleanup();return 0;
