@@ -135,7 +135,7 @@ struct ContentView: View {
                                 .padding(.vertical, 1)
                                 .background(Palette.accent, in: Capsule())
                         }
-                        Text(engine.effectSettings.isActive ? "Effects on" : "Rec.709 · no watermark")
+                        Text(engine.cinematicEnabled ? "Apple Cinematic" : engine.effectSettings.isActive ? "Effects on" : "Rec.709 · no watermark")
                             .font(.system(size: 9))
                             .foregroundStyle(Palette.secondaryText)
                             .contentTransition(.opacity)
