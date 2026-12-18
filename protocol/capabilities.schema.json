@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qbt.camera/schemas/capabilities-v1.json",
+  "title": "QBT Camera capabilities v1",
+  "type": "object",
+  "required": ["type", "protocolMajor", "device", "video", "codecs", "transports"],
+  "properties": {
+    "type": {"const": "capabilities"},
+    "protocolMajor": {"const": 1},
+    "device": {"type": "object", "required": ["model", "osVersion"], "properties": {"model": {"type": "string"}, "osVersion": {"type": "string"}}},
+    "video": {"type": "object", "required": ["formats"], "properties": {"formats": {"type": "array", "items": {"type": "object", "required": ["width", "height", "minFps", "maxFps", "lensId"], "properties": {"width": {"type": "integer", "minimum": 1}, "height": {"type": "integer", "minimum": 1}, "minFps": {"type": "number", "minimum": 1}, "maxFps": {"type": "number", "minimum": 1}, "lensId": {"type": "string"}, "depthAvailable": {"type": "boolean"}}}}}},
+    "codecs": {"type": "array", "items": {"enum": ["h264", "hevc"]}},
+    "transports": {"type": "array", "items": {"enum": ["usb", "wifi"]}},
+    "audio": {"type": "object"},
+    "controls": {"type": "array", "items": {"type": "string"}},
+    "effects": {"type": "array", "items": {"type": "string"}}
+  },
+  "additionalProperties": false
+}
