@@ -38,16 +38,28 @@ jobs:
           retention-days: 14
 
   ios:
-    name: Build iOS app (unsigned IPA)
-    runs-on: macos-26
+    name: Build iOS app (unsigned IPA) — Xcode ${{ matrix.xcode }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - xcode: "26"
+            runner: macos-26
+          - xcode: "27"
+            runner: xcode-27
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Check out repository and QBT Camera submodule
         uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Show Xcode version
-        run: xcodebuild -version
+      - name: Verify selected Xcode and iOS SDK
+        shell: bash
+        run: |
+          xcodebuild -version | tee xcode-version.txt
+          xcodebuild -showsdks
+          grep -q "Xcode ${{ matrix.xcode }}" xcode-version.txt
 
       - name: Build iOS app without signing
         working-directory: vendor/qbt-camera
@@ -69,12 +81,12 @@ jobs:
           test -d "$APP_PATH"
           mkdir -p build/ipa/Payload
           cp -R "$APP_PATH" build/ipa/Payload/
-          (cd build/ipa && /usr/bin/zip -r "$GITHUB_WORKSPACE/QBTCamera-unsigned.ipa" Payload)
+          (cd build/ipa && /usr/bin/zip -r "$GITHUB_WORKSPACE/QBTCamera-unsigned-Xcode-${{ matrix.xcode }}.ipa" Payload)
 
       - name: Upload iOS build
         uses: actions/upload-artifact@v4
         with:
-          name: QBTCamera-iOS-unsigned
-          path: QBTCamera-unsigned.ipa
+          name: QBTCamera-iOS-unsigned-Xcode-${{ matrix.xcode }}
+          path: QBTCamera-unsigned-Xcode-${{ matrix.xcode }}.ipa
           if-no-files-found: error
           retention-days: 14
