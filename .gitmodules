@@ -1,6 +1,3 @@
 [submodule "vendor/LensLink"]
 	path = vendor/LensLink
 	url = https://github.com/MyNamesEMurray/LensLink.git
-[submodule "vendor/qbt-camera"]
-	path = vendor/qbt-camera
-	url = https://github.com/qbt-studio/qbt-camera.git
