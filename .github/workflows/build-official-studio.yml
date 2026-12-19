@@ -1,0 +1,77 @@
+name: Build official QBT Camera Studio for Windows
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-official-studio.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-studio:
+    name: Build full QBT Camera Studio and virtual camera
+    runs-on: windows-2022
+    steps:
+      - name: Check out latest authorized QBT Camera source
+        uses: actions/checkout@v4
+        with:
+          repository: qbt-studio/qbt-camera
+          ref: main
+          path: upstream
+          fetch-depth: 0
+
+      - name: Check out iPhone source used for our IPA
+        uses: actions/checkout@v4
+        with:
+          repository: filmybro48-ship-it/camera-os
+          ref: main
+          submodules: recursive
+          path: camera-os
+          fetch-depth: 0
+
+      - name: Verify iPhone and Windows wire protocol match
+        shell: pwsh
+        run: |
+          $phoneProtocol = "camera-os/vendor/qbt-camera/ios/QBTCamera/Protocol.swift"
+          $windowsProtocol = "upstream/windows/common/Protocol.h"
+          if (!(Test-Path $phoneProtocol)) { throw "IPA source protocol missing: $phoneProtocol" }
+          if (!(Test-Path $windowsProtocol)) { throw "Windows protocol missing: $windowsProtocol" }
+          $swift = Get-Content $phoneProtocol -Raw
+          $cpp = Get-Content $windowsProtocol -Raw
+          $requiredPhone = @('videoPort: UInt16 = 50500', '0x5654_4251', '0x4B54_4251', 'case auxVideo = 4')
+          $requiredWindows = @('kVideoPort = 50500', 'kPacketMagic = 0x56544251', 'kAckMagic = 0x4B544251', 'kPacketTypeAuxVideo = 4')
+          foreach ($needle in $requiredPhone) {
+            if (!$swift.Contains($needle)) { throw "iPhone protocol mismatch: $needle" }
+          }
+          foreach ($needle in $requiredWindows) {
+            if (!$cpp.Contains($needle)) { throw "Windows protocol mismatch: $needle" }
+          }
+          Write-Host "Verified QBTV transport: TCP 50500, video/audio/control and auxiliary cinematic stream type 4."
+
+      - name: Build official Windows Studio app and virtual camera
+        shell: pwsh
+        working-directory: upstream
+        run: |
+          if (!(Test-Path "scripts/make_release.ps1")) { throw "Official Windows release script not found." }
+          powershell -ExecutionPolicy Bypass -File scripts/make_release.ps1 -Version "cam2-latest"
+          $exe = "windows/build/Release/QBTCamera.exe"
+          $vcam = "windows/build/Release/QBTVirtualCamera.dll"
+          $zip = "release/QBTCamera-Windows-cam2-latest.zip"
+          foreach ($file in @($exe, $vcam, $zip)) {
+            if (!(Test-Path $file)) { throw "Expected build output missing: $file" }
+          }
+          Get-Item $exe, $vcam, $zip | Format-Table FullName, Length
+
+      - name: Upload full Windows Studio package
+        uses: actions/upload-artifact@v4
+        with:
+          name: QBT-Camera-Studio-Windows-latest
+          path: |
+            upstream/release/QBTCamera-Windows-cam2-latest.zip
+            upstream/windows/build/Release/QBTCamera.exe
+            upstream/windows/build/Release/QBTVirtualCamera.dll
+          if-no-files-found: error
+          retention-days: 14
