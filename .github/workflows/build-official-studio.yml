@@ -55,14 +55,27 @@ jobs:
         shell: pwsh
         working-directory: upstream
         run: |
-          if (!(Test-Path "scripts/make_release.ps1")) { throw "Official Windows release script not found." }
-          powershell -ExecutionPolicy Bypass -File scripts/make_release.ps1 -Version "cam2-latest"
+          cmake --version
+          cmake -S windows -B windows/build -G "Visual Studio 17 2022" -A x64
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure failed" }
+          cmake --build windows/build --config Release --parallel
+          if ($LASTEXITCODE -ne 0) { throw "Official QBT Camera Studio build failed" }
+
           $exe = "windows/build/Release/QBTCamera.exe"
           $vcam = "windows/build/Release/QBTVirtualCamera.dll"
-          $zip = "release/QBTCamera-Windows-cam2-latest.zip"
-          foreach ($file in @($exe, $vcam, $zip)) {
-            if (!(Test-Path $file)) { throw "Expected build output missing: $file" }
+          foreach ($file in @($exe, $vcam, "windows/package", "docs/MANUAL.md")) {
+            if (!(Test-Path $file)) { throw "Expected official build input/output missing: $file" }
           }
+
+          $stage = "release/QBTCamera-Windows-cam2-latest"
+          $zip = "release/QBTCamera-Windows-cam2-latest.zip"
+          Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item $zip -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item $exe, $vcam -Destination $stage
+          Copy-Item "windows/package/*" -Destination $stage -Recurse -Force
+          Copy-Item "docs/MANUAL.md" -Destination $stage
+          Compress-Archive -Path "$stage/*" -DestinationPath $zip -Force
           Get-Item $exe, $vcam, $zip | Format-Table FullName, Length
 
       - name: Upload full Windows Studio package
