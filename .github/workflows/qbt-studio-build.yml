@@ -1,0 +1,116 @@
+name: QBT Camera Studio + matching iPhone IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "vendor/qbt-camera/ios/**"
+      - ".github/workflows/qbt-studio-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  windows-studio:
+    name: Build full QBT Camera Studio for Windows
+    runs-on: windows-2022
+    steps:
+      - name: Check out camera-os (current iPhone source)
+        uses: actions/checkout@v4
+
+      - name: Check out authorized QBT Camera Studio source
+        uses: actions/checkout@v4
+        with:
+          repository: qbt-studio/qbt-camera
+          ref: e1855159de2ab02f3819aba1518e3253ae8a1c2e
+          path: qbt-studio-source
+
+      - name: Verify iPhone and Windows wire protocol
+        shell: pwsh
+        run: |
+          $swift = Get-Content "vendor/qbt-camera/ios/QBTCamera/Protocol.swift" -Raw
+          $cpp = Get-Content "qbt-studio-source/windows/common/Protocol.h" -Raw
+          $checks = @(
+            ($swift -match 'videoPort:\\s*UInt16\\s*=\\s*50500' -and $cpp -match 'kVideoPort\\s*=\\s*50500'),
+            ($swift -match '0x5654_4251' -and $cpp -match '0x56544251'),
+            ($swift -match '0x4B54_4251' -and $cpp -match '0x4B544251'),
+            ($swift -match 'headerSize\\s*=\\s*20' -and $cpp -match 'sizeof\\(PacketHeader\\)\\s*==\\s*20')
+          )
+          if ($checks -contains $false) {
+            throw "The current iPhone protocol does not match the Windows Studio protocol. Stop before packaging."
+          }
+          Write-Host "Protocol check passed: TCP 50500, QBTV, QBTK, 20-byte packet header."
+
+      - name: Build full Windows Studio and package installer
+        shell: pwsh
+        working-directory: qbt-studio-source
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts/make_release.ps1 -Version "1.0-camera-os"
+          if ($LASTEXITCODE -ne 0) { throw "QBT Camera Studio build failed." }
+          $stage = "release/QBTCamera-Windows-1.0-camera-os"
+          Copy-Item LICENSE "$stage/LICENSE" -Force
+          $zip = "release/QBTCamera-Windows-1.0-camera-os.zip"
+          Remove-Item $zip -Force -ErrorAction SilentlyContinue
+          Compress-Archive -Path "$stage/*" -DestinationPath $zip
+          if (!(Test-Path "windows/build/Release/QBTCamera.exe")) { throw "QBTCamera.exe was not produced." }
+          if (!(Test-Path "windows/build/Release/QBTVirtualCamera.dll")) { throw "Virtual camera module was not produced." }
+
+      - name: Upload Windows Studio package and executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: QBT-Camera-Studio-Windows
+          path: |
+            qbt-studio-source/release/QBTCamera-Windows-1.0-camera-os.zip
+            qbt-studio-source/windows/build/Release/QBTCamera.exe
+            qbt-studio-source/windows/build/Release/QBTVirtualCamera.dll
+          if-no-files-found: error
+          retention-days: 30
+
+  iphone-ipa:
+    name: Build current iPhone app (unsigned IPA, Xcode 26)
+    runs-on: macos-26
+    steps:
+      - name: Check out camera-os
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "26"
+
+      - name: Verify iPhone project and protocol source
+        shell: bash
+        run: |
+          test -f vendor/qbt-camera/ios/QBTCamera.xcodeproj/project.pbxproj
+          test -f vendor/qbt-camera/ios/QBTCamera/Protocol.swift
+          xcodebuild -version
+
+      - name: Build unsigned iPhone app
+        run: |
+          xcodebuild \
+            -project vendor/qbt-camera/ios/QBTCamera.xcodeproj \
+            -scheme QBTCamera \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/iphone \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          APP="build/iphone/Build/Products/Release-iphoneos/QBTCamera.app"
+          test -d "$APP"
+          mkdir -p dist/ipa/Payload
+          cp -R "$APP" dist/ipa/Payload/
+          (cd dist/ipa && /usr/bin/zip -qry "$GITHUB_WORKSPACE/QBTCamera-iOS-unsigned-Xcode-26.ipa" Payload)
+
+      - name: Upload matching iPhone IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: QBT-Camera-iOS-unsigned-Xcode-26
+          path: QBTCamera-iOS-unsigned-Xcode-26.ipa
+          if-no-files-found: error
+          retention-days: 30
